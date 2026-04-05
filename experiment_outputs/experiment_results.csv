@@ -1,0 +1,2 @@
+experiment,feature_preset,model_name,cv_folds,feature_dim,oof_auc_threshold_05,oof_accuracy_threshold_05,oof_auc_best_threshold,oof_accuracy_best_threshold,best_threshold,test_positive_rate,submission_path,score_dump_path
+kaggle_best_stacking,hybrid_kaggle_best,stacking_ensemble,5,164,0.606187,0.566692,0.606187,0.588605,0.01,0.192682,..\experiment_outputs\submissions\kaggle_best_stacking.csv,..\experiment_outputs\score_dumps\kaggle_best_stacking__scores.csv
