@@ -40,6 +40,11 @@ FEATURE_PRESETS = {
         "text_blocks": ["compact"],
         "drop_pair_edge": True,
     },
+    "hybrid_basic_svd": {
+        "graph_blocks": ["basic_similarity", "degree_stats"],
+        "text_blocks": ["compact", "svd_full"],
+        "drop_pair_edge": True,
+    },
     "hybrid_structural_text": {
         "graph_blocks": ["basic_similarity", "degree_stats", "clustering", "components"],
         "text_blocks": ["compact"],
@@ -57,6 +62,7 @@ FEATURE_PRESETS = {
         "text_blocks": ["compact"],
         "drop_pair_edge": True,
     },
+    
     "hybrid_structural_fulltext": {
         "graph_blocks": ["basic_similarity", "degree_stats", "clustering", "components"],
         "text_blocks": ["compact", "full_abs_diff", "full_product"],
