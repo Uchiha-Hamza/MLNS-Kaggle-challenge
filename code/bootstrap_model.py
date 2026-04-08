@@ -1,4 +1,7 @@
 # stacked_model.py
+# Bootstrap ensemble model for link prediction.
+# Trains multiple HistGradientBoosting models on subsampled graphs
+# to create diverse predictions, then averages them.
 import numpy as np
 import pandas as pd
 import networkx as nx
@@ -7,6 +10,10 @@ from data_loader import load_competition_data, build_training_graph
 
 
 def subsample_graph(G, alpha=0.75):
+    """
+    Create a subsampled version of the graph by keeping each edge
+    with probability alpha. This introduces diversity for ensembling.
+    """
     G2 = nx.Graph()
     G2.add_nodes_from(G.nodes())
     for u, v in G.edges():
@@ -15,6 +22,10 @@ def subsample_graph(G, alpha=0.75):
     return G2
 
 def make_features(G, pair_list):
+    """
+    Compute graph-based features for node pairs.
+    Includes degree, centrality, and neighborhood features.
+    """
     degrees  = dict(G.degree())
     pr       = nx.pagerank(G, alpha=0.85)
     try:
@@ -61,6 +72,7 @@ def make_features(G, pair_list):
 
 
 if __name__ == "__main__":
+    # Load competition data
     data       = load_competition_data(base_path="..")
     pairs      = data["train_edges"]
     y          = data["train_labels"]
@@ -68,11 +80,19 @@ if __name__ == "__main__":
     node_feats = data["node_features"]
     test_pairs = data["test_edges"]
     np.random.seed(42)
+    
+    # Build full training graph
     G_prime    = build_training_graph(pairs, y, all_nodes=all_nodes)
     nodes_list = list(all_nodes)
+    
+    # Compute features for test pairs on full graph
     X_test     = make_features(G_prime, test_pairs)
 
     def sample_non_edges(G, n_pos):
+        """
+        Sample non-existing edges to use as negative examples.
+        Ensures we don't sample actual existing edges.
+        """
         non_edges, attempts = [], 0
         while len(non_edges) < n_pos and attempts < n_pos * 30:
             u = nodes_list[np.random.randint(len(nodes_list))]
@@ -84,20 +104,45 @@ if __name__ == "__main__":
 
     print("Generating 100 stacked model predictions...")
     all_test_scores = []
+    
+    # Train 100 bootstrap models
     for repeat in range(100):
+        # Subsample the graph for diversity
         G2            = subsample_graph(G_prime, alpha=0.75)
+        # Get edges that were removed
         deleted       = [(u,v) for u,v in G_prime.edges()
                         if not G2.has_edge(u,v)]
+        # Sample negative edges
         non_edges     = sample_non_edges(G_prime, len(deleted))
+        # Create training pairs: removed edges (pos) + sampled non-edges (neg)
         tr_pairs_T    = deleted + non_edges
         y_T           = np.array([1]*len(deleted) + [0]*len(non_edges))
+        # Compute features on subsampled graph
         X_tr          = make_features(G2, tr_pairs_T)
 
+        # Train HistGradientBoosting model
         clf = HistGradientBoostingClassifier(
             learning_rate=0.05, max_depth=5, max_leaf_nodes=31,
             min_samples_leaf=20, l2_regularization=1e-2, random_state=repeat,
         )
         clf.fit(X_tr, y_T)
+        
+        # Predict on test pairs
+        all_test_scores.append(clf.predict_proba(X_test)[:,1])
+
+        if (repeat+1) % 10 == 0:
+            print(f"  {repeat+1}/100 done")
+
+    # Average predictions across all models
+    stacked_scores = np.mean(all_test_scores, axis=0)
+
+    # Save submission
+    pd.DataFrame({
+        "ID":        np.arange(len(test_pairs)),
+        "Predicted": stacked_scores,
+    }).to_csv("../experiment_outputs/submissions/submission_stacked_100_models.csv", index=False)
+    print(f"Saved submission_stacked_100_models.csv")
+    print(f"Score range: [{stacked_scores.min():.4f}, {stacked_scores.max():.4f}]")
         all_test_scores.append(clf.predict_proba(X_test)[:,1])
 
         if (repeat+1) % 10 == 0:

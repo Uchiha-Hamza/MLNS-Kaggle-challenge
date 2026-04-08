@@ -6,18 +6,29 @@ import os
 
 
 def load_predictions(path):
+    """
+    Load prediction probabilities from a CSV file.
+    Supports both 'Predicted' and 'Predictions' column names.
+    """
     df = pd.read_csv(path)
     col = "Predicted" if "Predicted" in df.columns else "Predictions"
     return df[col].values
 
 
 def rank_normalize(scores):
+    """
+    Rank-normalize scores to [0,1] range.
+    This helps combine predictions from different models.
+    """
     return rankdata(scores) / len(scores)
 
 
 def ensemble(paths, weights):
+    """
+    Ensemble multiple model predictions by weighted rank averaging.
+    """
     assert len(paths) == len(weights), "Must provide one weight per model"
-    assert abs(sum(weights) - 1.0) < 1e-6, f"Weights must sum to 1, got {sum(weights):.4f}"
+    assert abs(sum(weights) - 1.0) < 1e-6, "Weights must sum to 1"
 
     combined = np.zeros(len(load_predictions(paths[0])))
     for path, w in zip(paths, weights):
@@ -27,6 +38,10 @@ def ensemble(paths, weights):
 
 
 def print_correlations(paths, names):
+    """
+    Print pairwise rank correlations between model predictions.
+    Useful for understanding model diversity.
+    """
     print("\n Pairwise rank correlations ")
     all_scores = [rank_normalize(load_predictions(p)) for p in paths]
     for i in range(len(paths)):
@@ -52,7 +67,7 @@ if __name__ == "__main__":
                         help="Print pairwise rank correlations between models")
     args = parser.parse_args()
 
-    # default to equal weights
+    # Default to equal weights if not specified
     n = len(args.models)
     weights = args.weights if args.weights is not None \
               else [1.0/n] * n
@@ -62,20 +77,21 @@ if __name__ == "__main__":
     if len(weights) != n:
         raise ValueError(f"Got {n} models but {len(weights)} weights")
 
-    # model names for filename
+    # Extract model names from file paths
     names = [os.path.basename(p).replace(".csv", "") for p in args.models]
 
     if args.correlations:
         print_correlations(args.models, names)
 
-    # ensemble
+    # Perform ensemble
     combined = ensemble(args.models, weights)
 
-    # build output filename
+    # Create output filename based on model names and weights
     weight_str = "_".join([f"{n}_{int(w*100):03d}" for n, w in zip(names, weights)])
     fname      = os.path.join(args.output_dir, f"ensemble_{weight_str}.csv")
     os.makedirs(args.output_dir, exist_ok=True)
 
+    # Save ensemble predictions
     pd.DataFrame({
         "ID":        np.arange(len(combined)),
         "Predicted": combined,
